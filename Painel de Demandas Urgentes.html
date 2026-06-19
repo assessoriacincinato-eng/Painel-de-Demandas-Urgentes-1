@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Painel de Demandas Urgentes - SEPLAN</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root {
+  --bg: #F5F4F0; --surface: #FFFFFF; --surface2: #EEEDE9; --border: #D9D8D3;
+  --text: #1A1A18; --text2: #5C5B55; --text3: #8A8A84;
+  --green: #1A6E4A; --green-bg: #E2F4EC; --amber: #8A5300; --amber-bg: #FEF0D9;
+  --blue: #1A3D6E; --blue-bg: #DCE9F8; --red: #7A1B1B; --red-bg: #FCE8E8;
+  --purple: #4B2872; --purple-bg: #EDE6F8;
+  --sans: 'IBM Plex Sans', sans-serif; --mono: 'IBM Plex Mono', monospace;
+}
+body { background: var(--bg); font-family: var(--sans); color: var(--text); font-size: 13px; line-height: 1.45; padding: 24px 28px; min-height: 100vh; }
+@media (max-width: 768px) { body { padding: 16px; } }
+#loading-overlay { position: fixed; inset: 0; background: rgba(245,244,240,0.98); backdrop-filter: blur(3px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; z-index: 1000; transition: opacity 0.3s; }
+#loading-overlay.hidden { opacity: 0; pointer-events: none; }
+.spinner { width: 44px; height: 44px; border: 3px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.loading-text { font-family: var(--mono); font-size: 13px; color: var(--text3); }
+#error-banner { display: none; background: var(--red-bg); border-left: 4px solid #C0392B; border-radius: 10px; padding: 16px 20px; margin-bottom: 24px; }
+#error-banner.show { display: block; }
+#error-banner strong { font-weight: 700; display: block; margin-bottom: 6px; color: #7A1B1B; }
+#error-detail { font-size: 12px; font-family: var(--mono); word-break: break-word; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px; margin-bottom: 28px; }
+.header-eyebrow { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text3); margin-bottom: 6px; }
+.header-title { font-size: 26px; font-weight: 700; color: var(--text); line-height: 1.2; }
+.header-sub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+.data-wrapper { display: flex; align-items: center; gap: 8px; background: var(--surface2); padding: 5px 16px; border-radius: 32px; border: 1px solid var(--border); }
+.data-label { font-size: 11px; font-weight: 500; color: var(--text3); letter-spacing: 0.05em; }
+.data-value { font-family: var(--mono); font-size: 11px; color: var(--text); font-weight: 500; }
+.data-source { font-size: 9px; color: var(--green); background: var(--green-bg); padding: 2px 6px; border-radius: 12px; margin-left: 8px; }
+.btn-reload { background: var(--surface); border: 1px solid var(--border); border-radius: 28px; padding: 6px 18px; font-size: 12px; font-weight: 500; cursor: pointer; transition: 0.15s; }
+.btn-reload:hover { background: var(--surface2); border-color: var(--border); }
+.kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 28px; }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; position: relative; overflow: hidden; }
+.kpi::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; }
+.kpi.green::before { background: var(--green); }
+.kpi.amber::before { background: #D97706; }
+.kpi.blue::before { background: var(--blue); }
+.kpi.purple::before { background: var(--purple); }
+.kpi-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text3); margin-bottom: 8px; }
+.kpi-value { font-size: 32px; font-weight: 700; line-height: 1; margin-bottom: 6px; }
+.kpi.green .kpi-value { color: var(--green); }
+.kpi.amber .kpi-value { color: #B45309; }
+.kpi.blue .kpi-value { color: var(--blue); }
+.kpi.purple .kpi-value { color: var(--purple); }
+.kpi-valor { font-size: 20px; font-weight: 700; margin-bottom: 4px; color: var(--blue); }
+.kpi-sub { font-size: 11px; color: var(--text3); }
+.section-title { font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text3); margin: 20px 0 12px 0; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+.charts-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 28px; }
+@media (max-width: 850px) { .charts-row { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 550px) { .charts-row { grid-template-columns: 1fr; } }
+.chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
+.chart-card h3 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text3); margin-bottom: 14px; }
+.chart-wrap { position: relative; height: 200px; }
+.filters-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin-bottom: 12px; }
+.filter-group { display: flex; flex-direction: column; gap: 4px; position: relative; }
+.filter-group > label { font-size: 10px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text3); }
+.multi-select { position: relative; min-width: 150px; }
+.select-btn { display: flex; align-items: center; justify-content: space-between; background: var(--bg); border: 1px solid var(--border); border-radius: 20px; padding: 6px 12px; cursor: pointer; font-size: 12px; min-width: 140px; gap: 8px; }
+.select-btn span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text2); }
+.select-btn .arrow { font-size: 10px; transition: transform 0.2s; color: var(--text3); }
+.multi-select.open .select-btn .arrow { transform: rotate(180deg); }
+.dropdown-list { position: absolute; top: 100%; left: 0; right: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; margin-top: 4px; max-height: 280px; overflow-y: auto; z-index: 100; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.multi-select.open .dropdown-list { display: block; }
+.dropdown-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--surface2); transition: background 0.1s; }
+.dropdown-item:hover { background: var(--bg); }
+.dropdown-item input { margin: 0; width: 16px; height: 16px; cursor: pointer; accent-color: var(--blue); }
+.dropdown-item label { flex: 1; cursor: pointer; color: var(--text); font-weight: normal; letter-spacing: normal; text-transform: none; font-size: 12px; }
+.filter-count { margin-left: auto; font-family: var(--mono); font-size: 11px; background: var(--surface2); padding: 4px 12px; border-radius: 40px; }
+.search-bar { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px; margin-bottom: 18px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.search-icon { font-size: 16px; color: var(--text3); }
+.search-input { flex: 1; min-width: 200px; background: var(--bg); border: 1px solid var(--border); border-radius: 40px; padding: 8px 16px; font-family: var(--sans); font-size: 12px; color: var(--text); }
+.search-input:focus { outline: none; border-color: var(--blue); }
+.search-clear { background: none; border: none; color: var(--text3); cursor: pointer; font-size: 14px; padding: 4px 8px; border-radius: 20px; transition: 0.1s; }
+.search-clear:hover { background: var(--surface2); color: var(--text); }
+.search-info { font-size: 11px; color: var(--text3); font-family: var(--mono); background: var(--surface2); padding: 4px 12px; border-radius: 40px; }
+.table-card { background: var(--surface); border: 1px solid var(--border); border-radius: 18px; overflow: hidden; }
+.table-header-row { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid var(--border); }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 12px; min-width: 1000px; }
+thead th { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text3); background: var(--surface2); padding: 12px; text-align: left; border-bottom: 1px solid var(--border); }
+td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tbody tr:hover td { background: var(--bg); }
+.proc-num { font-family: var(--mono); font-size: 11px; color: var(--text); font-weight: 500; word-break: break-word; white-space: normal; }
+.valor-cell { font-family: var(--mono); font-size: 11px; white-space: nowrap; }
+.dias-bar { display: flex; align-items: center; gap: 8px; }
+.dias-num { font-family: var(--mono); font-size: 11px; font-weight: 500; min-width: 28px; }
+.dias-track { flex: 1; height: 5px; background: var(--border); border-radius: 4px; max-width: 70px; }
+.dias-fill { height: 5px; border-radius: 4px; }
+.badge { display: inline-block; font-size: 10px; font-weight: 600; padding: 3px 12px; border-radius: 40px; }
+.b-atend { background: var(--green-bg); color: var(--green); border: 1px solid #B3DEC9; }
+.b-pend { background: var(--amber-bg); color: var(--amber); border: 1px solid #F5C96D; }
+.b-delib { background: var(--purple-bg); color: var(--purple); border: 1px solid #C9AFEA; }
+.b-blank { background: var(--surface2); color: var(--text3); }
+.footer { margin-top: 18px; text-align: right; font-family: var(--mono); font-size: 10px; color: var(--text3); }
+.empty-row td { text-align: center; padding: 40px; color: var(--text3); }
+mark { background: #FEF0D9; color: #8A5300; padding: 0 2px; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<div id="loading-overlay">
+  <div class="spinner"></div>
+  <div class="loading-text">Carregando dados da planilha...</div>
+</div>
+
+<div class="header">
+  <div>
+    <div class="header-eyebrow">SEPLAN · Controle de entrada do SEI 2026</div>
+    <div class="header-title">Painel de Demandas Urgentes - SEPLAN</div>
+    <div class="header-sub">Dados em tempo real · Atualização automática</div>
+  </div>
+  <div style="display:flex; gap:12px; align-items:center;">
+    <div class="data-wrapper">
+      <span class="data-label">📅 DATA DE ATUALIZAÇÃO</span>
+      <span id="dataAtualizacao" class="data-value">—</span>
+      <span class="data-source">Planilha</span>
+    </div>
+    <button class="btn-reload" id="reloadBtn">⟳ Atualizar</button>
+  </div>
+</div>
+
+<div id="error-banner">
+  <strong>⚠️ Erro ao carregar os dados</strong>
+  <span id="error-detail"></span>
+</div>
+
+<div class="kpi-grid" id="kpiGrid"></div>
+
+<div class="section-title">📊 Visão Geral</div>
+<div class="charts-row">
+  <div class="chart-card"><h3>Processos por Status</h3><div class="chart-wrap"><canvas id="chartStatus"></canvas></div></div>
+  <div class="chart-card"><h3>Top Setores com mais processos</h3><div class="chart-wrap"><canvas id="chartSetores"></canvas></div></div>
+  <div class="chart-card"><h3>Dias médios por Setor</h3><div class="chart-wrap"><canvas id="chartDias"></canvas></div></div>
+</div>
+
+<div class="section-title">📋 Relação de Processos</div>
+<div class="filters-bar">
+  <div class="filter-group">
+    <label>STATUS</label>
+    <div class="multi-select" id="multiStatus">
+      <div class="select-btn"><span>Todos os status</span><span class="arrow">▼</span></div>
+      <div class="dropdown-list"></div>
+    </div>
+  </div>
+  <div class="filter-group">
+    <label>SETOR</label>
+    <div class="multi-select" id="multiSetor">
+      <div class="select-btn"><span>Todos os setores</span><span class="arrow">▼</span></div>
+      <div class="dropdown-list"></div>
+    </div>
+  </div>
+  <div class="filter-group">
+    <label>ÓRGÃO</label>
+    <div class="multi-select" id="multiOrgao">
+      <div class="select-btn"><span>Todos os órgãos</span><span class="arrow">▼</span></div>
+      <div class="dropdown-list"></div>
+    </div>
+  </div>
+  <div class="filter-group">
+    <label>OBJETO</label>
+    <div class="multi-select" id="multiObjeto">
+      <div class="select-btn"><span>Todos os objetos</span><span class="arrow">▼</span></div>
+      <div class="dropdown-list"></div>
+    </div>
+  </div>
+  <span class="filter-count" id="filterCount">—</span>
+</div>
+
+<div class="search-bar">
+  <span class="search-icon">🔍</span>
+  <input type="text" id="searchInput" class="search-input" placeholder="Pesquisar por: Número (com ou sem pontos), Órgão, Objeto ou Palavra-chave...">
+  <button id="searchClearBtn" class="search-clear" title="Limpar pesquisa">✕</button>
+  <span id="searchInfo" class="search-info"></span>
+</div>
+
+<div class="table-card">
+  <div class="table-header-row">
+    <h3>Processos <span id="totalCount" style="font-weight:400;"></span></h3>
+  </div>
+  <div class="table-scroll">
+    <table>
+      <thead>
+        <tr><th style="width:200px">Nº Processo</th><th style="width:80px">Órgão</th><th style="width:150px">Objeto</th><th style="width:100px">Valor (R$)</th><th style="width:100px">Setor Atual</th><th style="width:95px">Dt. Envio</th><th style="width:95px">Dt. Devolução</th><th style="width:80px">Dias</th><th style="width:110px">Status</th><th style="min-width:250px">Resumo</th></tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="footer" id="footer"></div>
+
+<script>
+// URL DO APPS SCRIPT
+const SHEET_URL = 'https://script.google.com/macros/s/AKfycbzXysDZffnLeeqFWgnA8vsDmj2CVSHpXf1dCsyyTnP30kUQVQSE7zKOvtLfQDRu6Q2J/exec';
+
+let dados = [];
+let chartStatus, chartSetores, chartDias;
+let termoPesquisa = '';
+let dataAtualizacaoGlobal = '';
+
+let filtros = {
+  status: [],
+  setor: [],
+  orgao: [],
+  objeto: []
+};
+
+function formatarData(data) {
+  if (!data || data === '—') return '—';
+  if (typeof data === 'string' && data.includes('GMT')) {
+    const dataObj = new Date(data);
+    if (!isNaN(dataObj.getTime())) {
+      return dataObj.toLocaleDateString('pt-BR');
+    }
+  }
+  const dataObj = new Date(data);
+  if (!isNaN(dataObj.getTime())) {
+    return dataObj.toLocaleDateString('pt-BR');
+  }
+  return data;
+}
+
+const colunas = {
+  'Nº do Processo': 'processo', 'Nº Processo': 'processo', 'Processo': 'processo',
+  'Órgão': 'orgao', 'Orgão': 'orgao', 'Orgao': 'orgao',
+  'Objeto': 'objeto',
+  'Valor (R$)': 'valor', 'Valor': 'valor',
+  'Resumo': 'resumo',
+  'Data de envio para área técnica': 'dtEnvio', 'Data de envio': 'dtEnvio', 'Dt. Envio': 'dtEnvio',
+  'Data de Devolução ao Gab.': 'dtDevolucao', 'Data de Devolução': 'dtDevolucao', 'Dt. Devolução': 'dtDevolucao',
+  'Unidade Atual': 'setor', 'Setor Atual': 'setor', 'Setor': 'setor',
+  'Dias no setor': 'dias', 'Dias': 'dias',
+  'Status': 'status',
+  'Observações': 'obs', 'Observacoes': 'obs',
+  'Documento de atendimento': 'docAtendimento',
+  'Data de atualização': 'dataAtualizacao',
+  'Data atualização': 'dataAtualizacao',
+  'Atualização': 'dataAtualizacao'
+};
+
+// Função para converter valor do formato brasileiro para número
+function converterValorParaNumero(valorTexto) {
+  if (!valorTexto || valorTexto.trim() === '') return null;
+  
+  let limpo = valorTexto.replace(/R\$\s*/gi, '').trim();
+  
+  if (limpo.includes(',')) {
+    let semPontos = limpo.replace(/\./g, '');
+    let comPontoDecimal = semPontos.replace(',', '.');
+    let numero = parseFloat(comPontoDecimal);
+    return isNaN(numero) ? null : numero;
+  } else {
+    let numero = parseFloat(limpo.replace(/\./g, ''));
+    return isNaN(numero) ? null : numero;
+  }
+}
+
+// Função para formatar moeda no formato ABREVIADO (K, M, B)
+function formatarMoedaAbreviado(valor) {
+  if (valor == null || isNaN(valor)) return '—';
+  
+  const absValor = Math.abs(valor);
+  if (absValor >= 1e9) {
+    return 'R$ ' + (valor / 1e9).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'B';
+  }
+  if (absValor >= 1e6) {
+    return 'R$ ' + (valor / 1e6).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + 'M';
+  }
+  if (absValor >= 1e3) {
+    return 'R$ ' + (valor / 1e3).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + 'K';
+  }
+  return 'R$ ' + valor.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function normalizarStatus(s) {
+  if (!s || s.trim() === '') return null; // Retorna null para status vazio (não mostrar no filtro)
+  const lower = s.toLowerCase().trim();
+  if (lower === 'atendido') return 'Atendido';
+  if (lower.includes('pendente')) return 'Pendente';
+  if (lower.includes('delibera')) return 'Para deliberação';
+  return s.trim();
+}
+
+function limparPontos(numero) {
+  if (!numero) return '';
+  return String(numero).replace(/\./g, '');
+}
+
+function extrairCSV(texto) {
+  if (texto && texto.startsWith('ERRO:')) {
+    throw new Error(texto);
+  }
+  
+  const linhas = texto.split(/\r?\n/);
+  if (linhas.length < 2) return [];
+  
+  function parseLinha(linha) {
+    const resultado = [];
+    let atual = '';
+    let entreAspas = false;
+    for (let i = 0; i < linha.length; i++) {
+      const ch = linha[i];
+      if (ch === '"') {
+        if (entreAspas && linha[i+1] === '"') { atual += '"'; i++; }
+        else entreAspas = !entreAspas;
+      } else if (ch === ',' && !entreAspas) {
+        resultado.push(atual.trim());
+        atual = '';
+      } else {
+        atual += ch;
+      }
+    }
+    resultado.push(atual.trim());
+    return resultado;
+  }
+  
+  const cabecalhos = parseLinha(linhas[0]);
+  const mapaIndices = {};
+  cabecalhos.forEach((cab, idx) => {
+    const nome = cab.trim().replace(/["“”]/g, '');
+    for (const [chave, valor] of Object.entries(colunas)) {
+      if (nome === chave || nome.toLowerCase() === chave.toLowerCase()) {
+        mapaIndices[idx] = valor;
+        break;
+      }
+    }
+  });
+  
+  const dadosLinha = [];
+  let dataEncontrada = null;
+  
+  for (let i = 1; i < linhas.length; i++) {
+    if (!linhas[i].trim()) continue;
+    const colunasLinha = parseLinha(linhas[i]);
+    const obj = {};
+    
+    for (const [idx, campo] of Object.entries(mapaIndices)) {
+      let val = colunasLinha[idx] || '';
+      
+      if (campo === 'valor') {
+        val = converterValorParaNumero(val);
+      } else if (campo === 'dias') {
+        val = parseInt(val);
+        if (isNaN(val)) val = null;
+      } else if (campo === 'status') {
+        val = normalizarStatus(val);
+        if (val === null) continue; // Pula status vazio
+      } else if (campo === 'dtEnvio' || campo === 'dtDevolucao') {
+        val = val || null;
+      } else if (campo === 'dataAtualizacao') {
+        if (val && val.trim() !== '') {
+          dataEncontrada = val.trim();
+        }
+        continue;
+      }
+      obj[campo] = val;
+    }
+    
+    if (obj.obs && obj.obs.toLowerCase().includes('data')) {
+      const match = obj.obs.match(/(\d{2}\/\d{2}\/\d{4}\s*\d{2}:\d{2})/);
+      if (match && !dataEncontrada) dataEncontrada = match[1];
+      else {
+        const matchData = obj.obs.match(/(\d{2}\/\d{2}\/\d{4})/);
+        if (matchData && !dataEncontrada) dataEncontrada = matchData[1];
+      }
+    }
+    
+    if (obj.docAtendimento && obj.docAtendimento.toLowerCase().includes('data') && !dataEncontrada) {
+      const match = obj.docAtendimento.match(/(\d{2}\/\d{2}\/\d{4}\s*\d{2}:\d{2})/);
+      if (match) dataEncontrada = match[1];
+    }
+    
+    if (obj.processo || obj.objeto) dadosLinha.push(obj);
+  }
+  
+  if (dataEncontrada) {
+    dataAtualizacaoGlobal = dataEncontrada;
+    document.getElementById('dataAtualizacao').textContent = dataEncontrada;
+  }
+  
+  return dadosLinha;
+}
+
+async function carregarDados() {
+  document.getElementById('loading-overlay').classList.remove('hidden');
+  document.getElementById('error-banner').classList.remove('show');
+  
+  try {
+    const resposta = await fetch(SHEET_URL, { cache: 'no-store' });
+    if (!resposta.ok) throw new Error(`HTTP ${resposta.status}`);
+    
+    const csv = await resposta.text();
+    if (!csv || csv.length < 20) throw new Error('Arquivo CSV vazio');
+    
+    dados = extrairCSV(csv);
+    if (dados.length === 0) throw new Error('Nenhum dado encontrado');
+    
+    if (!dataAtualizacaoGlobal) {
+      const dataAtual = new Date().toLocaleString('pt-BR');
+      dataAtualizacaoGlobal = dataAtual;
+      document.getElementById('dataAtualizacao').textContent = dataAtual;
+    }
+    
+    const somaTotal = dados.reduce((s, d) => s + (d.valor || 0), 0);
+    
+    popularMultiSelects();
+    renderizar();
+    
+    document.getElementById('footer').innerHTML = `✅ Dados atualizados · ${dados.length} processos · Soma total: ${formatarMoedaAbreviado(somaTotal)}`;
+    
+  } catch (err) {
+    document.getElementById('error-detail').innerHTML = err.message;
+    document.getElementById('error-banner').classList.add('show');
+  } finally {
+    document.getElementById('loading-overlay').classList.add('hidden');
+  }
+}
+
+function criarMultiSelect(containerId, valores, tipo, labelPadrao) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  
+  const btnSpan = container.querySelector('.select-btn span');
+  const dropdown = container.querySelector('.dropdown-list');
+  
+  dropdown.innerHTML = '';
+  
+  const counts = {};
+  dados.forEach(d => {
+    const val = d[tipo];
+    if (val && val !== 'Unidade externa' && val !== 'Unidade Externa' && val !== 'Arquivado') {
+      counts[val] = (counts[val] || 0) + 1;
+    }
+  });
+  
+  // Filtra apenas valores que existem nos dados
+  const valoresExistentes = valores.filter(v => counts[v] && counts[v] > 0);
+  
+  valoresExistentes.forEach(valor => {
+    const item = document.createElement('div');
+    item.className = 'dropdown-item';
+    const isChecked = filtros[tipo].includes(valor);
+    const safeId = `${containerId}_${valor.replace(/\s/g, '_').replace(/[^a-zA-Z0-9_]/g, '')}`;
+    item.innerHTML = `
+      <input type="checkbox" id="${safeId}" ${isChecked ? 'checked' : ''}>
+      <label for="${safeId}">${valor}</label>
+    `;
+    const checkbox = item.querySelector('input');
+    checkbox.addEventListener('change', (e) => {
+      if (e.target.checked) {
+        if (!filtros[tipo].includes(valor)) filtros[tipo].push(valor);
+      } else {
+        filtros[tipo] = filtros[tipo].filter(v => v !== valor);
+      }
+      atualizarTextoBotao(containerId, tipo, labelPadrao);
+      renderizar();
+    });
+    dropdown.appendChild(item);
+  });
+  
+  atualizarTextoBotao(containerId, tipo, labelPadrao);
+  
+  const selectBtn = container.querySelector('.select-btn');
+  selectBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    container.classList.toggle('open');
+  });
+  
+  document.addEventListener('click', (e) => {
+    if (!container.contains(e.target)) {
+      container.classList.remove('open');
+    }
+  });
+}
+
+function atualizarTextoBotao(containerId, tipo, labelPadrao) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const btnSpan = container.querySelector('.select-btn span');
+  const selecionados = filtros[tipo];
+  const totalItens = container.querySelectorAll('.dropdown-item').length;
+  
+  if (selecionados.length === 0) {
+    btnSpan.textContent = `✅ ${labelPadrao}`;
+  } else if (selecionados.length === totalItens) {
+    btnSpan.textContent = `✅ ${labelPadrao}`;
+  } else if (selecionados.length === 1) {
+    btnSpan.textContent = selecionados[0];
+  } else {
+    btnSpan.textContent = `${selecionados.length} selecionados`;
+  }
+}
+
+function popularMultiSelects() {
+  // Filtra status nulos/vazios
+  const statusUnicos = [...new Set(dados.map(d => d.status).filter(Boolean))];
+  const setoresUnicos = [...new Set(dados.map(d => d.setor).filter(Boolean))]
+    .filter(s => s !== 'Unidade externa' && s !== 'Unidade Externa' && s !== 'Arquivado')
+    .sort();
+  const orgaosUnicos = [...new Set(dados.map(d => d.orgao).filter(Boolean))].sort();
+  const objetosUnicos = [...new Set(dados.map(d => d.objeto).filter(Boolean))].sort();
+  
+  criarMultiSelect('multiStatus', statusUnicos, 'status', 'Todos os status');
+  criarMultiSelect('multiSetor', setoresUnicos, 'setor', 'Todos os setores');
+  criarMultiSelect('multiOrgao', orgaosUnicos, 'orgao', 'Todos os órgãos');
+  criarMultiSelect('multiObjeto', objetosUnicos, 'objeto', 'Todos os objetos');
+}
+
+function aplicarPesquisa(processo) {
+  if (!termoPesquisa || termoPesquisa.trim() === '') return true;
+  
+  const termo = termoPesquisa.toLowerCase().trim();
+  const termoSemPontos = termo.replace(/\./g, '');
+  
+  const numeroOriginal = (processo.processo || '').toLowerCase();
+  const numeroSemPontos = limparPontos(processo.processo).toLowerCase();
+  const orgao = (processo.orgao || '').toLowerCase();
+  const objeto = (processo.objeto || '').toLowerCase();
+  const resumo = (processo.resumo || '').toLowerCase();
+  
+  const encontrado = 
+    numeroOriginal.includes(termo) ||
+    numeroOriginal.includes(termoSemPontos) ||
+    numeroSemPontos.includes(termo) ||
+    numeroSemPontos.includes(termoSemPontos) ||
+    orgao.includes(termo) ||
+    objeto.includes(termo) ||
+    resumo.includes(termo);
+  
+  return encontrado;
+}
+
+function filtrarDados() {
+  let filtrados = dados.filter(d => {
+    if (filtros.status.length > 0 && !filtros.status.includes(d.status)) return false;
+    if (filtros.setor.length > 0 && (!d.setor || !filtros.setor.includes(d.setor))) return false;
+    if (filtros.orgao.length > 0 && (!d.orgao || !filtros.orgao.includes(d.orgao))) return false;
+    if (filtros.objeto.length > 0 && (!d.objeto || !filtros.objeto.includes(d.objeto))) return false;
+    return true;
+  });
+  
+  if (termoPesquisa && termoPesquisa.trim() !== '') {
+    filtrados = filtrados.filter(d => aplicarPesquisa(d));
+  }
+  
+  return filtrados;
+}
+
+function renderizar() {
+  const filtrados = filtrarDados();
+  const total = filtrados.length;
+  const atendidos = filtrados.filter(d => d.status === 'Atendido').length;
+  const pendentes = filtrados.filter(d => d.status === 'Pendente').length;
+  const deliberacao = filtrados.filter(d => d.status === 'Para deliberação').length;
+  const valorTotal = filtrados.reduce((s, d) => s + (d.valor || 0), 0);
+  
+  document.getElementById('kpiGrid').innerHTML = `
+    <div class="kpi blue"><div class="kpi-label">Total de Processos</div><div class="kpi-value">${total}</div><div class="kpi-sub">Demandas urgentes</div></div>
+    <div class="kpi green"><div class="kpi-label">Atendidos</div><div class="kpi-value">${atendidos}</div><div class="kpi-sub">${total ? Math.round(atendidos/total*100) : 0}% do total</div></div>
+    <div class="kpi amber"><div class="kpi-label">Pendentes</div><div class="kpi-value">${pendentes}</div><div class="kpi-sub">Aguardando atendimento</div></div>
+    <div class="kpi purple"><div class="kpi-label">Para Deliberação</div><div class="kpi-value">${deliberacao}</div><div class="kpi-sub">Em análise/decisão</div></div>
+    <div class="kpi blue"><div class="kpi-label">Valor Total</div><div class="kpi-valor">${formatarMoedaAbreviado(valorTotal)}</div><div class="kpi-sub">Soma de todas as demandas</div></div>
+  `;
+  
+  const infoPesquisa = termoPesquisa ? ` 🔍 "${termoPesquisa}"` : '';
+  document.getElementById('filterCount').innerHTML = `${total} processos${infoPesquisa}`;
+  document.getElementById('totalCount').innerHTML = `(${total})`;
+  document.getElementById('searchInfo').innerHTML = termoPesquisa ? `${total} resultado(s)` : '';
+  
+  const statusCount = { Atendido: atendidos, Pendente: pendentes, 'Para deliberação': deliberacao };
+  if (chartStatus) chartStatus.destroy();
+  chartStatus = new Chart(document.getElementById('chartStatus'), {
+    type: 'doughnut',
+    data: { labels: Object.keys(statusCount), datasets: [{ data: Object.values(statusCount), backgroundColor: ['#1A6E4A', '#D97706', '#4B2872'], borderWidth: 0 }] },
+    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { font: { size: 10 } } } } }
+  });
+  
+  const setorCount = {};
+  filtrados.forEach(d => { 
+    if (d.setor && d.setor !== 'Arquivado' && d.setor !== 'Unidade externa' && d.setor !== 'Unidade Externa') {
+      setorCount[d.setor] = (setorCount[d.setor] || 0) + 1;
+    }
+  });
+  const topSetores = Object.entries(setorCount).sort((a,b) => b[1] - a[1]).slice(0, 7);
+  const setorLabels = topSetores.map(s => `${s[0]} (${s[1]})`);
+  if (chartSetores) chartSetores.destroy();
+  chartSetores = new Chart(document.getElementById('chartSetores'), {
+    type: 'bar',
+    data: { labels: setorLabels, datasets: [{ label: 'Processos', data: topSetores.map(s => s[1]), backgroundColor: '#1A3D6E', borderRadius: 6 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } } }
+  });
+  
+  const setorDias = {};
+  filtrados.forEach(d => { 
+    if (d.setor && d.dias && d.dias > 0 && d.setor !== 'Arquivado' && d.setor !== 'Unidade externa' && d.setor !== 'Unidade Externa') { 
+      if (!setorDias[d.setor]) setorDias[d.setor] = []; 
+      setorDias[d.setor].push(d.dias); 
+    } 
+  });
+  const medias = Object.entries(setorDias).map(([s, arr]) => [s, Math.round(arr.reduce((a,b) => a+b, 0) / arr.length), arr.length]).sort((a,b) => b[1] - a[1]).slice(0, 6);
+  if (chartDias) chartDias.destroy();
+  chartDias = new Chart(document.getElementById('chartDias'), {
+    type: 'bar',
+    data: { labels: medias.map(m => `${m[0]} (${m[2]})`), datasets: [{ label: 'Dias médios', data: medias.map(m => m[1]), backgroundColor: medias.map(m => m[1] > 30 ? '#C0392B' : m[1] > 14 ? '#D97706' : '#1A6E4A'), borderRadius: 6 }] },
+    options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { tooltip: { callbacks: { label: c => `${c.raw} dias` } } } }
+  });
+  
+  const maxDias = Math.max(1, ...filtrados.map(d => d.dias || 0));
+  if (!filtrados.length) {
+    document.getElementById('tableBody').innerHTML = '<tr class="empty-row"><td colspan="10">Nenhum processo encontrado com os filtros selecionados.</div></div>';
+    return;
+  }
+  
+  document.getElementById('tableBody').innerHTML = filtrados.map(d => {
+    const pct = Math.min(100, Math.round(((d.dias || 0) / maxDias) * 100));
+    const barColor = d.dias > 30 ? '#C0392B' : d.dias > 14 ? '#D97706' : '#1A6E4A';
+    let badgeClass = 'b-blank', badgeText = '—';
+    if (d.status === 'Atendido') { badgeClass = 'b-atend'; badgeText = 'Atendido'; }
+    else if (d.status === 'Pendente') { badgeClass = 'b-pend'; badgeText = 'Pendente'; }
+    else if (d.status === 'Para deliberação') { badgeClass = 'b-delib'; badgeText = 'Para deliberação'; }
+    else if (d.status) { badgeText = d.status; }
+    
+    const dtEnvioFormatada = formatarData(d.dtEnvio);
+    const dtDevolucaoFormatada = formatarData(d.dtDevolucao);
+    
+    let processoDisplay = d.processo || '—';
+    let orgaoDisplay = d.orgao || '—';
+    let objetoDisplay = d.objeto || '—';
+    let resumoDisplay = d.resumo || '—';
+    
+    if (termoPesquisa && termoPesquisa.trim() !== '') {
+      const termoRegexEscaped = termoPesquisa.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const termoRegex = new RegExp(`(${termoRegexEscaped})`, 'gi');
+      processoDisplay = (d.processo || '—').replace(termoRegex, '<mark>$1</mark>');
+      orgaoDisplay = (d.orgao || '—').replace(termoRegex, '<mark>$1</mark>');
+      objetoDisplay = (d.objeto || '—').replace(termoRegex, '<mark>$1</mark>');
+      resumoDisplay = (d.resumo || '—').replace(termoRegex, '<mark>$1</mark>');
+    }
+    
+    return `<tr>
+      <td style="word-break:break-word; max-width:220px;"><span class="proc-num" title="${d.processo || ''}">${processoDisplay}</span></td>
+      <td><strong>${orgaoDisplay}</strong></td>
+      <td style="word-break:break-word;">${objetoDisplay}</td>
+      <td class="valor-cell">${formatarMoedaAbreviado(d.valor)}</div>
+      <td>${d.setor || '—'}</div>
+      <td style="font-family:var(--mono);font-size:10px;">${dtEnvioFormatada}</div>
+      <td style="font-family:var(--mono);font-size:10px;">${dtDevolucaoFormatada}</div>
+      <td><div class="dias-bar"><span class="dias-num">${d.dias != null ? d.dias : '—'}</span><div class="dias-track"><div class="dias-fill" style="width:${pct}%;background:${barColor}"></div></div></div></div>
+      <td><span class="badge ${badgeClass}">${badgeText}</span></div>
+      <td style="word-break:break-word;">${resumoDisplay}</div>
+    </tr>`;
+  }).join('');
+}
+
+function setupSearch() {
+  const searchInput = document.getElementById('searchInput');
+  const clearBtn = document.getElementById('searchClearBtn');
+  
+  searchInput.addEventListener('input', (e) => {
+    termoPesquisa = e.target.value;
+    renderizar();
+  });
+  
+  clearBtn.addEventListener('click', () => {
+    searchInput.value = '';
+    termoPesquisa = '';
+    renderizar();
+  });
+}
+
+document.getElementById('reloadBtn').addEventListener('click', () => carregarDados());
+
+carregarDados();
+setupSearch();
+</script>
+</body>
+</html>
